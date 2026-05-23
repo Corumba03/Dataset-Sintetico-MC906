@@ -2,9 +2,10 @@
 
 Esta implementação guarda `input` e `z` (saída linear antes da ativação) no objeto.
 """
-from typing import List, Optional
+from typing import List, Optional, Callable
 import random
 from .linops import matmul, add_vector_to_rows
+from .activations import relu
 
 class DenseLayer:
     def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None):
@@ -38,4 +39,17 @@ class DenseLayer:
         z = matmul(x, self.weights)
         z = add_vector_to_rows(z, self.bias)
         self.z = z
+        return z
+
+class ActivatedDenseLayer(DenseLayer):
+    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None, activation: Optional[Callable[[List[List[float]]], List[List[float]]]] = None):
+        super().__init__(in_dim, out_dim, weights=weights, bias=bias)
+        self.activation = activation or relu
+        self.activated: Optional[List[List[float]]] = None
+
+    def forward(self, x: List[List[float]]) -> List[List[float]]:
+        z = super().forward(x)
+        if self.activation:
+            self.activated = self.activation(z)
+            return self.activated
         return z
