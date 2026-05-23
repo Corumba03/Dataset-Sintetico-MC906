@@ -1,9 +1,9 @@
-"""
-Operações lineares mínimas para a Issue 1.
+"""Operações lineares mínimas para o MLP.
 
-Funções operam sobre matrizes representadas como listas de linhas (list[list[float]]).
+Funções operam sobre matrizes representadas como listas de linhas.
 """
 from typing import List
+
 
 def matmul(a: List[List[float]], b: List[List[float]]) -> List[List[float]]:
     """Multiplicação matricial: (m x n) * (n x p) -> (m x p)."""
@@ -31,11 +31,20 @@ def matmul(a: List[List[float]], b: List[List[float]]) -> List[List[float]]:
                 res_i[j] += aik * row_bk[j]
     return result
 
+
 def add_vector_to_rows(mat: List[List[float]], vec: List[float]) -> List[List[float]]:
     """Adiciona o vetor `vec` a cada linha de `mat`. Vetor length deve igualar o número de colunas."""
     if not mat:
         return []
     cols = len(mat[0])
     if len(vec) != cols:
-        raise ValueError("Tamanho do vetor não corresponde ao número de colunas da matriz")
+        raise ValueError(
+            "Tamanho do vetor não corresponde ao número de colunas da matriz")
     return [[mat[i][j] + vec[j] for j in range(cols)] for i in range(len(mat))]
+
+
+def transpose(mat: List[List[float]]) -> List[List[float]]:
+    """Transpõe uma matriz."""
+    if not mat:
+        return []
+    return [list(col) for col in zip(*mat)]
