@@ -1,11 +1,12 @@
 """Exemplo mínimo para montar uma MLP e executar forward."""
-from src.layers import DenseLayer
+from src.layers import ActivatedDenseLayer, DenseLayer, SoftmaxLayer
 from src.mlp import MLP
 
 def build_example_model():
-	l1 = DenseLayer(in_dim=3, out_dim=4)
-	l2 = DenseLayer(in_dim=4, out_dim=2)
-	return MLP([l1, l2])
+    l1 = ActivatedDenseLayer(in_dim=3, out_dim=4)   # hidden com ReLU
+    l2 = DenseLayer(in_dim=4, out_dim=2)             # logits
+    l3 = SoftmaxLayer(dim=2)                         # saída com softmax
+    return MLP([l1, l2, l3])
 
 def run_demo():
 	model = build_example_model()
