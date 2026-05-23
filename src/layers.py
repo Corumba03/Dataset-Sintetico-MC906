@@ -6,6 +6,7 @@ from typing import List, Optional, Callable
 import random
 from .linops import matmul, add_vector_to_rows
 from .activations import relu
+from .activations import softmax
 
 class DenseLayer:
     def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None):
@@ -53,3 +54,24 @@ class ActivatedDenseLayer(DenseLayer):
             self.activated = self.activation(z)
             return self.activated
         return z
+
+
+class SoftmaxLayer:
+    """Camada que aplica softmax linha a linha; usada como camada de saída.
+
+    Esta camada não possui pesos — recebe diretamente `z` e retorna probabilidades.
+    Guarda `input` e `probs` para uso posterior.
+    """
+    def __init__(self, dim: int):
+        self.in_dim = dim
+        self.input = None
+        self.probs = None
+
+    def forward(self, x: List[List[float]]) -> List[List[float]]:
+        if not x:
+            return []
+        if len(x[0]) != self.in_dim:
+            raise ValueError("Dimensão de entrada incompatível para SoftmaxLayer")
+        self.input = x
+        self.probs = softmax(x)
+        return self.probs
