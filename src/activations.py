@@ -28,10 +28,19 @@ def softmax(x: List[List[float]]) -> List[List[float]]:
             result.append([])
             continue
         m = max(row)
+        if m == float('-inf'):
+            # todos -inf -> distribuir uniformemente
+            n = len(row)
+            result.append([1.0 / n for _ in row])
+            continue
         exps = [math.exp(v - m) for v in row]
+        # proteger contra NaNs/overflow
+        if any(math.isnan(e) for e in exps):
+            n = len(row)
+            result.append([1.0 / n for _ in row])
+            continue
         s = sum(exps)
-        if s == 0.0:
-            # numérico: se todos foram -inf ou underflow, distribuir uniformemente
+        if s == 0.0 or math.isnan(s):
             n = len(row)
             result.append([1.0 / n for _ in row])
         else:
