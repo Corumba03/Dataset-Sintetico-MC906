@@ -11,7 +11,7 @@ def cross_entropy(probs: List[List[float]], y_true: List[int]) -> float:
     total = 0.0
     for i, row in enumerate(probs):
         p = max(row[y_true[i]], 1e-9)   # evita log(0)
-        total += -math.log(p)
+        total -= math.log(p)
     return total / len(probs)
 
 
