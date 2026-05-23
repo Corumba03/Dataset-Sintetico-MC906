@@ -5,6 +5,8 @@
 
 import unittest
 from src.layers import DenseLayer
+from src.layers import ActivatedDenseLayer
+from src.activations import relu
 
 
 class TestDenseLayer(unittest.TestCase):
@@ -24,6 +26,17 @@ class TestDenseLayer(unittest.TestCase):
         # Cached values
         self.assertIsNotNone(layer.input)
         self.assertIsNotNone(layer.z)
+
+    def test_forward_with_activation(self):
+        """Verifica que ActivatedDenseLayer aplica ReLU após o cálculo linear."""
+        weights = [[1.0, 0.0], [0.0, 1.0]]
+        bias = [0.0, 0.0]
+        layer = ActivatedDenseLayer(in_dim=2, out_dim=2, weights=weights, bias=bias, activation=relu)
+        x = [[1.0, -2.0]]
+        out = layer.forward(x)
+        # z = [[1.0, -2.0]] -> ReLU -> [[1.0, 0.0]]
+        self.assertEqual(out, [[1.0, 0.0]])
+        self.assertIsNotNone(layer.activated)
 
 
 if __name__ == '__main__':
