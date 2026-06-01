@@ -36,12 +36,14 @@ def train(
     batch_size: int = None,
     n_epochs: int = 200,
     learning_rate: float = 0.05,
+    seed: int = None,
     verbose: bool = True,
 ) -> Dict[str, List]:
     """Treina a MLP e coleta métricas a cada época."""
     n = len(X_train)
     batch_size = batch_size or n
     batch_size = min(batch_size, n)
+    rng = random.Random(seed)
 
     history = {"loss_train": [], "loss_val": [], "acc_train": [], "acc_val": []}
 
@@ -59,7 +61,7 @@ def train(
     indices = list(range(n))
 
     for epoch in range(1, n_epochs + 1):
-        random.shuffle(indices)
+        rng.shuffle(indices)
 
         for start in range(0, n, batch_size):
             batch_idx = indices[start : start + batch_size]

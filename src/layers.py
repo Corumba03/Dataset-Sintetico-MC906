@@ -10,13 +10,12 @@ from .activations import relu, relu_derivative
 from .activations import softmax
 
 class DenseLayer:
-    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None):
+    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None, rng: Optional[random.Random] = None):
         self.in_dim = in_dim
         self.out_dim = out_dim
         if weights is None:
-            # Inicialização simples e determinística o suficiente para testes (pequenas variações)
-            # Aplicação do calculo usnaod o método de He para camadas com ReLU: std = sqrt(2 / in_dim)
-            rng = random.Random()
+            # Inicialização He para camadas com ReLU: std = sqrt(2 / in_dim)
+            rng = rng or random
             std = math.sqrt(2.0 / in_dim)
             self.weights = [[rng.gauss(0, std) for _ in range(out_dim)] for _ in range(in_dim)]
         else:
@@ -70,8 +69,9 @@ class ActivatedDenseLayer(DenseLayer):
                  out_dim: int, 
                  weights: Optional[List[List[float]]] = None, 
                  bias: Optional[List[float]] = None, 
-                 activation: Optional[Callable[[List[List[float]]], List[List[float]]]] = None):
-        super().__init__(in_dim, out_dim, weights=weights, bias=bias)
+                 activation: Optional[Callable[[List[List[float]]], List[List[float]]]] = None,
+                 rng: Optional[random.Random] = None):
+        super().__init__(in_dim, out_dim, weights=weights, bias=bias, rng=rng)
         self.activation = activation or relu
         self.activated: Optional[List[List[float]]] = None
 

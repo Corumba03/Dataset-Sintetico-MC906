@@ -4,6 +4,7 @@
 """
 
 import unittest
+import random
 from src.layers import DenseLayer
 from src.layers import ActivatedDenseLayer
 from src.activations import relu
@@ -37,6 +38,15 @@ class TestDenseLayer(unittest.TestCase):
         # z = [[1.0, -2.0]] -> ReLU -> [[1.0, 0.0]]
         self.assertEqual(out, [[1.0, 0.0]])
         self.assertIsNotNone(layer.activated)
+
+    def test_random_initialization_respects_seed(self):
+        """Garante que a inicialização aleatória fica reprodutível com `random.seed`."""
+        random.seed(123)
+        layer_a = DenseLayer(in_dim=2, out_dim=3)
+        random.seed(123)
+        layer_b = DenseLayer(in_dim=2, out_dim=3)
+
+        self.assertEqual(layer_a.weights, layer_b.weights)
 
 
 if __name__ == '__main__':
