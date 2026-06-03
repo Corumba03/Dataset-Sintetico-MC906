@@ -44,7 +44,31 @@ def add_vector_to_rows(mat: List[List[float]], vec: List[float]) -> List[List[fl
 
 
 def transpose(mat: List[List[float]]) -> List[List[float]]:
-    """Transpõe uma matriz."""
+    """Transposta de uma matriz (m x n) -> (n x m)."""
+    if not mat or not mat[0]:
+        return []
+    m = len(mat)
+    n = len(mat[0])
+    return [[mat[i][j] for i in range(m)] for j in range(n)]
+
+
+def scalar_mul(mat: List[List[float]], scalar: float) -> List[List[float]]:
+    """Multiplica todos os elementos por um escalar."""
+    return [[v * scalar for v in row] for row in mat]
+
+
+def elementwise_mul(a: List[List[float]], b: List[List[float]]) -> List[List[float]]:
+    """Multiplicação elemento a elemento (mesmo shape)."""
+    return [[a[i][j] * b[i][j] for j in range(len(a[i]))] for i in range(len(a))]
+
+
+def mat_add(a: List[List[float]], b: List[List[float]]) -> List[List[float]]:
+    """Soma elemento a elemento."""
+    return [[a[i][j] + b[i][j] for j in range(len(a[i]))] for i in range(len(a))]
+
+
+def sum_cols(mat: List[List[float]]) -> List[float]:
+    """Soma cada coluna — usado para calcular gradiente do bias."""
     if not mat:
         return []
-    return [list(col) for col in zip(*mat)]
+    return [sum(mat[i][j] for i in range(len(mat))) for j in range(len(mat[0]))]
