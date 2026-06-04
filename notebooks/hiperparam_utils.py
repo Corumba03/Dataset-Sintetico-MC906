@@ -6,7 +6,9 @@ treino e rotinas de comparação de hiperparâmetros.
 
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import random
+from statistics import mean, pstdev
 from typing import Callable, Dict, List, Tuple
 
 from src.func_tests import build_model, compute_accuracy
@@ -267,6 +269,149 @@ def compare_lr(
         plt_module.show()
 
     return results
+
+
+def _run_lr_trial(payload: Dict) -> Dict:
+    lr = payload["lr"]
+    run_idx = payload["run_idx"]
+    seed = payload["seed"]
+    layer_sizes = payload["layer_sizes"]
+    n_epochs = payload["n_epochs"]
+    X_train = payload["X_train"]
+    y_train = payload["y_train"]
+    X_val = payload["X_val"]
+    y_val = payload["y_val"]
+    X_test = payload["X_test"]
+    y_test = payload["y_test"]
+
+    random.seed(seed)
+    model = build_model(layer_sizes)
+    history = train(
+        model,
+        X_train,
+        y_train,
+        X_val,
+        y_val,
+        n_epochs=n_epochs,
+        learning_rate=lr,
+        seed=seed,
+        verbose=False,
+    )
+
+    return {
+        "lr": lr,
+        "run_idx": run_idx,
+        "seed": seed,
+        "history": history,
+        "acc_val": history["acc_val"][-1],
+        "acc_test": compute_accuracy(model, X_test, y_test),
+        "loss_val": history["loss_val"][-1],
+        "loss_test": cross_entropy(model.forward(X_test), y_test),
+    }
+
+
+def compare_lr_many(
+    dataset_fn: Callable,
+    dataset_kwargs: dict,
+    learning_rates: List[float] = None,
+    layer_sizes: List[int] = None,
+    n_epochs: int = 200,
+    n_runs_per_lr: int = 5,
+    train_ratio: float = 0.70,
+    val_ratio: float = 0.15,
+    base_seed: int = 0,
+    parallel: bool = True,
+    max_workers: int = None,
+) -> Dict[float, Dict]:
+    """Executa vários treinos por learning rate e resume média/desvio padrão."""
+    if learning_rates is None:
+        learning_rates = [0.001, 0.01, 0.05, 0.1]
+    if n_runs_per_lr < 1:
+        raise ValueError("n_runs_per_lr deve ser >= 1")
+
+    X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(
+        dataset_fn, dataset_kwargs, train_ratio, val_ratio
+    )
+    n_features = len(X_train[0])
+    n_classes = len(set(y_train))
+
+    if layer_sizes is None:
+        layer_sizes = [n_features, 8, 4, n_classes]
+
+    print(f"\n{'='*60}")
+    print(f"  Repetições por Learning Rate — {dataset_fn.__name__}")
+    print(f"  Arquitetura: {layer_sizes} | épocas: {n_epochs} | runs/lr: {n_runs_per_lr}")
+    print(f"  Splits: treino={len(X_train)} | val={len(X_val)} | teste={len(X_test)}")
+    print(f"  LRs testados: {learning_rates}")
+    print(f"  Execução: {'paralela' if parallel else 'sequencial'}")
+    print(f"{'='*60}")
+
+    trials = []
+    for lr_idx, lr in enumerate(learning_rates):
+        for run_idx in range(n_runs_per_lr):
+            seed = base_seed + lr_idx * 10_000 + run_idx
+            trials.append(
+                {
+                    "lr": lr,
+                    "run_idx": run_idx,
+                    "seed": seed,
+                    "layer_sizes": layer_sizes,
+                    "n_epochs": n_epochs,
+                    "X_train": X_train,
+                    "y_train": y_train,
+                    "X_val": X_val,
+                    "y_val": y_val,
+                    "X_test": X_test,
+                    "y_test": y_test,
+                }
+            )
+
+    results_by_lr = {lr: [] for lr in learning_rates}
+
+    if parallel:
+        with ProcessPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(_run_lr_trial, trial) for trial in trials]
+            for future in as_completed(futures):
+                trial_result = future.result()
+                results_by_lr[trial_result["lr"]].append(trial_result)
+    else:
+        for trial in trials:
+            trial_result = _run_lr_trial(trial)
+            results_by_lr[trial_result["lr"]].append(trial_result)
+
+    summary = {}
+    for lr in learning_rates:
+        lr_trials = sorted(results_by_lr[lr], key=lambda item: item["run_idx"])
+        val_accs = [trial["acc_val"] for trial in lr_trials]
+        test_accs = [trial["acc_test"] for trial in lr_trials]
+        best_trial = max(lr_trials, key=lambda trial: trial["acc_val"])
+        summary[lr] = {
+            "trials": lr_trials,
+            "acc_val_mean": mean(val_accs),
+            "acc_val_std": pstdev(val_accs) if len(val_accs) > 1 else 0.0,
+            "acc_test_mean": mean(test_accs),
+            "acc_test_std": pstdev(test_accs) if len(test_accs) > 1 else 0.0,
+            "best_trial": best_trial,
+        }
+
+    best_lr = max(summary, key=lambda lr: summary[lr]["acc_val_mean"])
+    best_trial = summary[best_lr]["best_trial"]
+
+    print("\n  Resumo por lr:")
+    for lr in learning_rates:
+        item = summary[lr]
+        print(
+            f"  lr={lr:<8}  val={item['acc_val_mean']:.1%} ± {item['acc_val_std']:.1%}  "
+            f"teste={item['acc_test_mean']:.1%} ± {item['acc_test_std']:.1%}"
+        )
+
+    print(f"\n  Melhor lr pela média de validação: {best_lr}")
+    print(
+        f"  Melhor run desse lr: seed={best_trial['seed']} | "
+        f"acc_val={best_trial['acc_val']:.1%} | acc_teste={best_trial['acc_test']:.1%}"
+    )
+
+    return summary
 
 
 def compare_architectures(
