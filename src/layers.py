@@ -1,4 +1,5 @@
 """Camadas do MLP com forward, backward e atualização de parâmetros."""
+import math
 import random
 
 from typing import Callable, List, Optional
@@ -8,13 +9,15 @@ from .linops import add_vector_to_rows, matmul, transpose
 
 
 class DenseLayer:
-    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None):
+    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None, rng: Optional[random.Random] = None):
         self.in_dim = in_dim
         self.out_dim = out_dim
         if weights is None:
-            rng = random.Random(0)
-            self.weights = [
-                [(rng.random() - 0.5) * 0.1 for _ in range(out_dim)] for _ in range(in_dim)]
+            # Inicialização He para camadas com ReLU: std = sqrt(2 / in_dim)
+            rng = rng or random
+            std = math.sqrt(2.0 / in_dim)
+            self.weights = [[rng.gauss(0, std) for _ in range(
+                out_dim)] for _ in range(in_dim)]
         else:
             self.weights = weights
         if bias is None:
@@ -68,8 +71,8 @@ class DenseLayer:
 
 
 class ActivatedDenseLayer(DenseLayer):
-    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None, activation: Optional[Callable[[List[List[float]]], List[List[float]]]] = None, activation_derivative: Optional[Callable[[List[List[float]]], List[List[float]]]] = None):
-        super().__init__(in_dim, out_dim, weights=weights, bias=bias)
+    def __init__(self, in_dim: int, out_dim: int, weights: Optional[List[List[float]]] = None, bias: Optional[List[float]] = None, activation: Optional[Callable[[List[List[float]]], List[List[float]]]] = None, activation_derivative: Optional[Callable[[List[List[float]]], List[List[float]]]] = None, rng: Optional[random.Random] = None):
+        super().__init__(in_dim, out_dim, weights=weights, bias=bias, rng=rng)
         self.activation = activation or relu
         self.activation_derivative = activation_derivative
         self.activated: Optional[List[List[float]]] = None
