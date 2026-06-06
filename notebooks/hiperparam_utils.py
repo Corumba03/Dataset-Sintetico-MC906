@@ -10,8 +10,7 @@ import random
 from typing import Callable, Dict, List, Tuple
 
 from src.func_tests import build_model, compute_accuracy
-from src.loss import cross_entropy
-from src.training import train
+from src.loss import cross_entropy, cross_entropy_gradient
 
 
 def load_dataset(
@@ -24,7 +23,8 @@ def load_dataset(
     from sklearn.preprocessing import StandardScaler
 
     if train_ratio + val_ratio >= 1.0:
-        raise ValueError("train_ratio + val_ratio deve ser < 1.0 para sobrar dados de teste")
+        raise ValueError(
+            "train_ratio + val_ratio deve ser < 1.0 para sobrar dados de teste")
 
     X_np, y_np = dataset_fn(**dataset_kwargs)
     scaler = StandardScaler()
@@ -39,7 +39,7 @@ def load_dataset(
 
     X_train, y_train = X[:n_train], y[:n_train]
     X_val, y_val = X[n_train:n_train + n_val], y[n_train:n_train + n_val]
-    X_test, y_test = X[n_train + n_val :], y[n_train + n_val :]
+    X_test, y_test = X[n_train + n_val:], y[n_train + n_val:]
 
     return X_train, y_train, X_val, y_val, X_test, y_test
 
@@ -84,9 +84,11 @@ def train_with_history(
     batch_size = batch_size or n
     batch_size = min(batch_size, n)
 
-    history = {"loss_train": [], "loss_val": [], "acc_train": [], "acc_val": []}
+    history = {"loss_train": [], "loss_val": [],
+               "acc_train": [], "acc_val": []}
 
-    lt, lv, at, av = _record_metrics(model, X_train, y_train, X_val, y_val, history)
+    lt, lv, at, av = _record_metrics(
+        model, X_train, y_train, X_val, y_val, history)
 
     if verbose:
         mode = f"batch={batch_size}" if batch_size < n else "batch completo"
@@ -95,20 +97,26 @@ def train_with_history(
         print(f"  {'─'*6}  {'─'*11}  {'─'*9}  {'─'*8}")
         print(_format_progress("0 (init)", lt, lv, av))
 
-    checkpoints = set(range(0, n_epochs + 1, max(1, n_epochs // 10))) | {n_epochs}
+    checkpoints = set(
+        range(0, n_epochs + 1, max(1, n_epochs // 10))) | {n_epochs}
     indices = list(range(n))
 
     for epoch in range(1, n_epochs + 1):
         random.shuffle(indices)
 
         for start in range(0, n, batch_size):
-            batch_idx = indices[start : start + batch_size]
+            batch_idx = indices[start: start + batch_size]
             X_batch = [X_train[i] for i in batch_idx]
             y_batch = [y_train[i] for i in batch_idx]
-            model.forward(X_batch)
-            model.backward(y_batch, learning_rate=learning_rate)
+            probs = model.forward(X_batch)
+            d_out = cross_entropy_gradient(probs, y_batch)
+            model.backward(d_out)
+            for layer in model.layers:
+                if hasattr(layer, "update_params"):
+                    layer.update_params(learning_rate)
 
-        lt, lv, at, av = _record_metrics(model, X_train, y_train, X_val, y_val, history)
+        lt, lv, at, av = _record_metrics(
+            model, X_train, y_train, X_val, y_val, history)
 
         if verbose and epoch in checkpoints:
             print(_format_progress(str(epoch), lt, lv, av))
@@ -143,7 +151,8 @@ def run_experiment(
     print(f"\n{'='*55}")
     print(f"  {dataset_fn.__name__} | lr={learning_rate} | épocas={n_epochs}")
     print(f"  Arquitetura : {layer_sizes}")
-    print(f"  Splits      : treino={len(X_train)} | val={len(X_val)} | teste={len(X_test)}")
+    print(
+        f"  Splits      : treino={len(X_train)} | val={len(X_val)} | teste={len(X_test)}")
     print(f"{'='*55}")
 
     model = build_model(layer_sizes)
@@ -168,9 +177,12 @@ def run_experiment(
     if plot_dataset_fn is not None and plot_boundary_fn is not None and plot_curves_fn is not None and gridspec_module is not None and plt_module is not None:
         fig = plt_module.figure(figsize=(16, 4))
         gs = gridspec_module.GridSpec(1, 4, figure=fig)
-        plot_dataset_fn(X_train, y_train, X_test, y_test, title="Dataset (treino + teste)", ax=fig.add_subplot(gs[0]))
-        plot_boundary_fn(model, X_train, y_train, X_test, y_test, title="Fronteira de decisão", ax=fig.add_subplot(gs[1]))
-        plot_curves_fn(history, title="", ax_loss=fig.add_subplot(gs[2]), ax_acc=fig.add_subplot(gs[3]))
+        plot_dataset_fn(X_train, y_train, X_test, y_test,
+                        title="Dataset (treino + teste)", ax=fig.add_subplot(gs[0]))
+        plot_boundary_fn(model, X_train, y_train, X_test, y_test,
+                         title="Fronteira de decisão", ax=fig.add_subplot(gs[1]))
+        plot_curves_fn(history, title="", ax_loss=fig.add_subplot(
+            gs[2]), ax_acc=fig.add_subplot(gs[3]))
         fig.suptitle(
             f"{dataset_fn.__name__} | lr={learning_rate} | épocas={n_epochs} | acc_val={acc_val:.1%} | acc_teste={acc_test:.1%}",
             fontsize=12, y=1.02,
@@ -209,7 +221,8 @@ def compare_lr(
     print(f"\n{'='*55}")
     print(f"  Comparação de Learning Rates — {dataset_fn.__name__}")
     print(f"  Arquitetura: {layer_sizes} | épocas: {n_epochs}")
-    print(f"  Splits: treino={len(X_train)} | val={len(X_val)} | teste={len(X_test)}")
+    print(
+        f"  Splits: treino={len(X_train)} | val={len(X_val)} | teste={len(X_test)}")
     print(f"  LRs testados: {learning_rates}")
     print(f"{'='*55}")
 
@@ -226,7 +239,8 @@ def compare_lr(
     for row, lr in enumerate(learning_rates):
         print(f"\n  ── lr = {lr} ──")
         model = build_model(layer_sizes)
-        history = train_with_history(model, X_train, y_train, X_val, y_val, n_epochs=n_epochs, learning_rate=lr, verbose=False)
+        history = train_with_history(
+            model, X_train, y_train, X_val, y_val, n_epochs=n_epochs, learning_rate=lr, verbose=False)
         acc_val = history["acc_val"][-1]
         print(f"  Acc val   : {acc_val:.1%}")
 
@@ -234,16 +248,21 @@ def compare_lr(
 
         if axes is not None:
             row_title = f"lr={lr} | acc_val={acc_val:.1%}"
-            plot_boundary_fn(model, X_train, y_train, X_val, y_val, title=f"Fronteira ({row_title})", ax=axes[row][0])
-            plot_curves_fn(history, title=row_title, ax_loss=axes[row][1], ax_acc=axes[row][2])
+            plot_boundary_fn(model, X_train, y_train, X_val, y_val,
+                             title=f"Fronteira ({row_title})", ax=axes[row][0])
+            plot_curves_fn(history, title=row_title,
+                           ax_loss=axes[row][1], ax_acc=axes[row][2])
 
-    best_lr = max(results, key=lambda lr: results[lr]["history"]["acc_val"][-1])
+    best_lr = max(
+        results, key=lambda lr: results[lr]["history"]["acc_val"][-1])
     acc_test = compute_accuracy(results[best_lr]["model"], X_test, y_test)
     print(f"\n  Melhor lr (val): {best_lr}")
-    print(f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
+    print(
+        f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
 
     if plt_module is not None and axes is not None:
-        fig.suptitle(f"Comparação de Learning Rates — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=13, y=1.01)
+        fig.suptitle(
+            f"Comparação de Learning Rates — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=13, y=1.01)
         plt_module.tight_layout()
         plt_module.show()
 
@@ -251,16 +270,22 @@ def compare_lr(
         lrs = list(results.keys())
         accs_val = [results[lr]["history"]["acc_val"][-1] * 100 for lr in lrs]
         accs_tr = [results[lr]["history"]["acc_train"][-1] * 100 for lr in lrs]
-        accs_tst = [compute_accuracy(results[lr]["model"], X_test, y_test) * 100 for lr in lrs]
-        ax_line.plot(lrs, accs_tr, "o-", color="#4C72B0", label="Treino", linewidth=2, markersize=7)
-        ax_line.plot(lrs, accs_val, "o-", color="#DD8452", label="Validação", linewidth=2, markersize=7)
-        ax_line.plot(lrs, accs_tst, "s--", color="#2ca02c", label="Teste", linewidth=2, markersize=7)
-        ax_line.plot(best_lr, acc_test * 100, "*", color="#2ca02c", markersize=16, zorder=5, label=f"Melhor (lr={best_lr})")
+        accs_tst = [compute_accuracy(
+            results[lr]["model"], X_test, y_test) * 100 for lr in lrs]
+        ax_line.plot(lrs, accs_tr, "o-", color="#4C72B0",
+                     label="Treino", linewidth=2, markersize=7)
+        ax_line.plot(lrs, accs_val, "o-", color="#DD8452",
+                     label="Validação", linewidth=2, markersize=7)
+        ax_line.plot(lrs, accs_tst, "s--", color="#2ca02c",
+                     label="Teste", linewidth=2, markersize=7)
+        ax_line.plot(best_lr, acc_test * 100, "*", color="#2ca02c",
+                     markersize=16, zorder=5, label=f"Melhor (lr={best_lr})")
         ax_line.set_xscale("log")
         ax_line.set_xlabel("Learning Rate (escala log)", fontsize=11)
         ax_line.set_ylabel("Acurácia (%)", fontsize=11)
         ax_line.set_ylim(0, 110)
-        ax_line.set_title(f"Acurácia final por Learning Rate — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
+        ax_line.set_title(
+            f"Acurácia final por Learning Rate — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
         ax_line.legend(fontsize=10)
         ax_line.grid(True, which="both", linestyle="--", alpha=0.5)
         plt_module.tight_layout()
@@ -298,9 +323,11 @@ def compare_architectures(
 
     for arch in architectures:
         if arch[0] != n_features:
-            raise ValueError(f"Arquitetura {arch}: entrada ({arch[0]}) != n_features ({n_features})")
+            raise ValueError(
+                f"Arquitetura {arch}: entrada ({arch[0]}) != n_features ({n_features})")
         if arch[-1] != n_classes:
-            raise ValueError(f"Arquitetura {arch}: saída ({arch[-1]}) != n_classes ({n_classes})")
+            raise ValueError(
+                f"Arquitetura {arch}: saída ({arch[-1]}) != n_classes ({n_classes})")
 
     def label(arch):
         return _describe_architecture(arch)
@@ -329,7 +356,8 @@ def compare_architectures(
         print(f"\n  ── {lbl} ──")
 
         model = build_model(arch)
-        history = train_with_history(model, X_train, y_train, X_val, y_val, n_epochs=n_epochs, learning_rate=learning_rate, verbose=False)
+        history = train_with_history(model, X_train, y_train, X_val, y_val,
+                                     n_epochs=n_epochs, learning_rate=learning_rate, verbose=False)
 
         acc_val = history["acc_val"][-1]
         acc_tr = history["acc_train"][-1]
@@ -341,40 +369,57 @@ def compare_architectures(
         print(f"  Acc val     : {acc_val:.1%}")
         print(f"  Loss val    : {loss_val:.4f}")
 
-        results[lbl] = {"model": model, "history": history, "arch": arch, "n_params": n_params}
+        results[lbl] = {"model": model, "history": history,
+                        "arch": arch, "n_params": n_params}
 
         if axes is not None:
             row_title = f"{lbl} | {n_params} params | acc_val={acc_val:.1%}"
-            plot_boundary_fn(model, X_train, y_train, X_val, y_val, title=f"Fronteira — {lbl}", ax=axes[row][0])
-            plot_curves_fn(history, title=row_title, ax_loss=axes[row][1], ax_acc=axes[row][2])
+            plot_boundary_fn(model, X_train, y_train, X_val,
+                             y_val, title=f"Fronteira — {lbl}", ax=axes[row][0])
+            plot_curves_fn(history, title=row_title,
+                           ax_loss=axes[row][1], ax_acc=axes[row][2])
 
-    best_lbl = list(results.keys())[max(range(len(results)), key=lambda i: list(results.values())[i]["history"]["acc_val"][-1])]
+    best_lbl = list(results.keys())[max(range(len(results)), key=lambda i: list(
+        results.values())[i]["history"]["acc_val"][-1])]
     acc_test = compute_accuracy(results[best_lbl]["model"], X_test, y_test)
     print(f"\n  Melhor arquitetura (val): {best_lbl}")
-    print(f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
+    print(
+        f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
 
     if plt_module is not None and axes is not None:
-        fig.suptitle(f"Comparação de Arquiteturas — {dataset_fn.__name__} | lr={learning_rate} | {n_epochs} épocas", fontsize=13, y=1.01)
+        fig.suptitle(
+            f"Comparação de Arquiteturas — {dataset_fn.__name__} | lr={learning_rate} | {n_epochs} épocas", fontsize=13, y=1.01)
         plt_module.tight_layout()
         plt_module.show()
 
         fig_line, ax_line = plt_module.subplots(figsize=(8, 4))
         labels_list = list(results.keys())
         x_params = [results[lbl]["n_params"] for lbl in labels_list]
-        accs_val = [results[lbl]["history"]["acc_val"][-1] * 100 for lbl in labels_list]
-        accs_tr = [results[lbl]["history"]["acc_train"][-1] * 100 for lbl in labels_list]
-        accs_tst = [compute_accuracy(results[lbl]["model"], X_test, y_test) * 100 for lbl in labels_list]
-        ax_line.plot(x_params, accs_tr, "o-", color="#4C72B0", label="Treino", linewidth=2, markersize=8)
-        ax_line.plot(x_params, accs_val, "o-", color="#DD8452", label="Validação", linewidth=2, markersize=8)
-        ax_line.plot(x_params, accs_tst, "s--", color="#2ca02c", label="Teste", linewidth=2, markersize=8)
-        ax_line.plot(results[best_lbl]["n_params"], acc_test * 100, "*", color="#2ca02c", markersize=18, zorder=5, label=f"Melhor ({best_lbl})")
+        accs_val = [results[lbl]["history"]["acc_val"]
+                    [-1] * 100 for lbl in labels_list]
+        accs_tr = [results[lbl]["history"]["acc_train"]
+                   [-1] * 100 for lbl in labels_list]
+        accs_tst = [compute_accuracy(
+            results[lbl]["model"], X_test, y_test) * 100 for lbl in labels_list]
+        ax_line.plot(x_params, accs_tr, "o-", color="#4C72B0",
+                     label="Treino", linewidth=2, markersize=8)
+        ax_line.plot(x_params, accs_val, "o-", color="#DD8452",
+                     label="Validação", linewidth=2, markersize=8)
+        ax_line.plot(x_params, accs_tst, "s--", color="#2ca02c",
+                     label="Teste", linewidth=2, markersize=8)
+        ax_line.plot(results[best_lbl]["n_params"], acc_test * 100, "*",
+                     color="#2ca02c", markersize=18, zorder=5, label=f"Melhor ({best_lbl})")
         for lbl, xp, yv, yt in zip(labels_list, x_params, accs_val, accs_tr):
-            ax_line.annotate(lbl, (xp, yv), textcoords="offset points", xytext=(0, 10), ha="center", fontsize=8, color="#DD8452")
-            ax_line.annotate(lbl, (xp, yt), textcoords="offset points", xytext=(0, -14), ha="center", fontsize=8, color="#4C72B0")
-        ax_line.set_xlabel("Número de parâmetros (complexidade da rede)", fontsize=11)
+            ax_line.annotate(lbl, (xp, yv), textcoords="offset points", xytext=(
+                0, 10), ha="center", fontsize=8, color="#DD8452")
+            ax_line.annotate(lbl, (xp, yt), textcoords="offset points", xytext=(
+                0, -14), ha="center", fontsize=8, color="#4C72B0")
+        ax_line.set_xlabel(
+            "Número de parâmetros (complexidade da rede)", fontsize=11)
         ax_line.set_ylabel("Acurácia (%)", fontsize=11)
         ax_line.set_ylim(0, 115)
-        ax_line.set_title(f"Acurácia final por Arquitetura — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
+        ax_line.set_title(
+            f"Acurácia final por Arquitetura — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
         ax_line.legend(fontsize=10)
         ax_line.grid(True, linestyle="--", alpha=0.5)
         plt_module.tight_layout()
@@ -415,7 +460,8 @@ def compare_batch_size(
 
     print(f"\n{'='*55}")
     print(f"  Comparação de Batch Sizes — {dataset_fn.__name__}")
-    print(f"  Arquitetura: {layer_sizes} | lr={learning_rate} | épocas: {n_epochs}")
+    print(
+        f"  Arquitetura: {layer_sizes} | lr={learning_rate} | épocas: {n_epochs}")
     print(f"  Batch sizes: {[label(b) for b in batch_sizes]}")
     print(f"{'='*55}")
 
@@ -434,7 +480,8 @@ def compare_batch_size(
         print(f"\n  ── {lbl} ──")
 
         model = build_model(layer_sizes)
-        history = train_with_history(model, X_train, y_train, X_val, y_val, n_epochs=n_epochs, learning_rate=learning_rate, batch_size=bs, verbose=False)
+        history = train_with_history(model, X_train, y_train, X_val, y_val, n_epochs=n_epochs,
+                                     learning_rate=learning_rate, batch_size=bs, verbose=False)
 
         acc_val = history["acc_val"][-1]
         acc_tr = history["acc_train"][-1]
@@ -448,36 +495,50 @@ def compare_batch_size(
 
         if axes is not None:
             row_title = f"{lbl} | acc_val={acc_val:.1%}"
-            plot_boundary_fn(model, X_train, y_train, X_val, y_val, title=f"Fronteira — {lbl}", ax=axes[row][0])
-            plot_curves_fn(history, title=row_title, ax_loss=axes[row][1], ax_acc=axes[row][2])
+            plot_boundary_fn(model, X_train, y_train, X_val,
+                             y_val, title=f"Fronteira — {lbl}", ax=axes[row][0])
+            plot_curves_fn(history, title=row_title,
+                           ax_loss=axes[row][1], ax_acc=axes[row][2])
 
-    best_lbl = list(results.keys())[max(range(len(results)), key=lambda i: list(results.values())[i]["history"]["acc_val"][-1])]
+    best_lbl = list(results.keys())[max(range(len(results)), key=lambda i: list(
+        results.values())[i]["history"]["acc_val"][-1])]
     acc_test = compute_accuracy(results[best_lbl]["model"], X_test, y_test)
     print(f"\n  Melhor batch size (val): {best_lbl}")
-    print(f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
+    print(
+        f"  Acurácia TESTE do melhor modelo: {acc_test:.1%}  ← resultado final")
 
     if plt_module is not None and axes is not None:
-        fig.suptitle(f"Comparação de Batch Sizes — {dataset_fn.__name__} | lr={learning_rate} | {n_epochs} épocas", fontsize=13, y=1.01)
+        fig.suptitle(
+            f"Comparação de Batch Sizes — {dataset_fn.__name__} | lr={learning_rate} | {n_epochs} épocas", fontsize=13, y=1.01)
         plt_module.tight_layout()
         plt_module.show()
 
         fig_line, ax_line = plt_module.subplots(figsize=(8, 4))
         labels_list = list(results.keys())
         x_vals = [results[lbl]["batch_size"] or n for lbl in labels_list]
-        accs_val = [results[lbl]["history"]["acc_val"][-1] * 100 for lbl in labels_list]
-        accs_tr = [results[lbl]["history"]["acc_train"][-1] * 100 for lbl in labels_list]
-        accs_tst = [compute_accuracy(results[lbl]["model"], X_test, y_test) * 100 for lbl in labels_list]
-        ax_line.plot(x_vals, accs_tr, "o-", color="#4C72B0", label="Treino", linewidth=2, markersize=8)
-        ax_line.plot(x_vals, accs_val, "o-", color="#DD8452", label="Validação", linewidth=2, markersize=8)
-        ax_line.plot(x_vals, accs_tst, "s--", color="#2ca02c", label="Teste", linewidth=2, markersize=8)
-        ax_line.plot(results[best_lbl]["batch_size"] or n, acc_test * 100, "*", color="#2ca02c", markersize=18, zorder=5, label=f"Melhor ({best_lbl})")
+        accs_val = [results[lbl]["history"]["acc_val"]
+                    [-1] * 100 for lbl in labels_list]
+        accs_tr = [results[lbl]["history"]["acc_train"]
+                   [-1] * 100 for lbl in labels_list]
+        accs_tst = [compute_accuracy(
+            results[lbl]["model"], X_test, y_test) * 100 for lbl in labels_list]
+        ax_line.plot(x_vals, accs_tr, "o-", color="#4C72B0",
+                     label="Treino", linewidth=2, markersize=8)
+        ax_line.plot(x_vals, accs_val, "o-", color="#DD8452",
+                     label="Validação", linewidth=2, markersize=8)
+        ax_line.plot(x_vals, accs_tst, "s--", color="#2ca02c",
+                     label="Teste", linewidth=2, markersize=8)
+        ax_line.plot(results[best_lbl]["batch_size"] or n, acc_test * 100, "*",
+                     color="#2ca02c", markersize=18, zorder=5, label=f"Melhor ({best_lbl})")
         for lbl, xv, yv in zip(labels_list, x_vals, accs_val):
-            ax_line.annotate(lbl, (xv, yv), textcoords="offset points", xytext=(0, 10), ha="center", fontsize=8, color="#DD8452")
+            ax_line.annotate(lbl, (xv, yv), textcoords="offset points", xytext=(
+                0, 10), ha="center", fontsize=8, color="#DD8452")
         ax_line.set_xscale("log")
         ax_line.set_xlabel("Tamanho do Batch (escala log)", fontsize=11)
         ax_line.set_ylabel("Acurácia (%)", fontsize=11)
         ax_line.set_ylim(0, 115)
-        ax_line.set_title(f"Acurácia final por Batch Size — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
+        ax_line.set_title(
+            f"Acurácia final por Batch Size — {dataset_fn.__name__} | {n_epochs} épocas", fontsize=11)
         ax_line.legend(fontsize=10)
         ax_line.grid(True, which="both", linestyle="--", alpha=0.5)
         plt_module.tight_layout()
