@@ -6,7 +6,7 @@ import random
 from typing import Dict, List, Tuple
 
 from src.func_tests import compute_accuracy
-from src.loss import cross_entropy
+from src.loss import cross_entropy, cross_entropy_gradient
 from src.mlp import MLP
 
 
@@ -45,10 +45,12 @@ def train(
     batch_size = min(batch_size, n)
     rng = random.Random(seed)
 
-    history = {"loss_train": [], "loss_val": [], "acc_train": [], "acc_val": []}
+    history = {"loss_train": [], "loss_val": [],
+               "acc_train": [], "acc_val": []}
 
     # estado antes de treinar (época 0)
-    lt, lv, at, av = _record_metrics(model, X_train, y_train, X_val, y_val, history)
+    lt, lv, at, av = _record_metrics(
+        model, X_train, y_train, X_val, y_val, history)
 
     if verbose:
         mode = f"batch={batch_size}" if batch_size < n else "batch completo"
@@ -57,20 +59,26 @@ def train(
         print(f"  {'─'*6}  {'─'*11}  {'─'*9}  {'─'*8}")
         print(_format_progress("0 (init)", lt, lv, av))
 
-    checkpoints = set(range(0, n_epochs + 1, max(1, n_epochs // 10))) | {n_epochs}
+    checkpoints = set(
+        range(0, n_epochs + 1, max(1, n_epochs // 10))) | {n_epochs}
     indices = list(range(n))
 
     for epoch in range(1, n_epochs + 1):
         rng.shuffle(indices)
 
         for start in range(0, n, batch_size):
-            batch_idx = indices[start : start + batch_size]
+            batch_idx = indices[start: start + batch_size]
             X_batch = [X_train[i] for i in batch_idx]
             y_batch = [y_train[i] for i in batch_idx]
-            model.forward(X_batch)
-            model.backward(y_batch, learning_rate=learning_rate)
+            probs = model.forward(X_batch)
+            d_out = cross_entropy_gradient(probs, y_batch)
+            model.backward(d_out)
+            for layer in model.layers:
+                if hasattr(layer, "update_params"):
+                    layer.update_params(learning_rate)
 
-        lt, lv, at, av = _record_metrics(model, X_train, y_train, X_val, y_val, history)
+        lt, lv, at, av = _record_metrics(
+            model, X_train, y_train, X_val, y_val, history)
 
         if verbose and epoch in checkpoints:
             print(_format_progress(str(epoch), lt, lv, av))
